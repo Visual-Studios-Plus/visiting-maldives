@@ -21,7 +21,7 @@ const SHOTS: { src: string; alt: string; shape: string; l: number; w: number; si
   { src: P.hukuru, alt: "The old Friday mosque in Malé", shape: "aspect-square", l: 31.5, w: 16.5, sink: 2, r: 2, phone: { l: 25, w: 32, sink: 6 } },
   { src: P.sandbankSunset, alt: "A sandbank at sunset", shape: "aspect-[4/3]", l: 47, w: 18, sink: 3.5, r: -5 },
   { src: P.diver, alt: "A diver beside a school of fish", shape: "aspect-[9/16]", l: 63.5, w: 17.5, sink: 3, r: 0, phone: { l: 50, w: 30, sink: 4 } },
-  { src: P.maleAerial, alt: "Malé from the air", shape: "aspect-[4/5]", l: 81.5, w: 18, sink: 3, r: 11, phone: { l: 76, w: 30, sink: 7 } },
+  { src: P.maleAerial, alt: "Malé from the air", shape: "aspect-[4/5]", l: 79.5, w: 18, sink: 3, r: 11, phone: { l: 76, w: 30, sink: 7 } },
 ];
 
 const DOT = "[background-image:radial-gradient(circle,#fff_0_4px,transparent_4.6px)] [background-repeat:round]";
@@ -44,7 +44,8 @@ export default function PolaroidStrip() {
   }, []);
 
   return (
-    <div ref={ref} className="[container-type:inline-size]">
+    // on wide screens the row stops growing with the width, so it never takes over the screen's height
+    <div ref={ref} className="mx-auto [container-type:inline-size] sm:max-w-[calc(100svh/var(--z)*1.6)]">
       <div className="relative h-[52cqw] overflow-hidden sm:h-[29cqw]">
         {SHOTS.map((s, i) => (
           <div

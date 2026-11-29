@@ -1,28 +1,28 @@
 "use client";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { gsap, reduced } from "@/lib/gsap";
 
 /*
- * A row of cards on the inside of a curve: smallest in the middle, growing and turning towards you
- * at both sides. It loops round without end.
+ * A row of cards on the inside of a curve: the middle one faces you and those to the sides turn
+ * towards you, five across a wide screen. It loops round without end.
  * - Moves on by itself every few seconds; it waits while you point at a card, use the keyboard on
- *   it or can't see it, and the pause button stops it.
+ *   it or can't see it.
  * - The mouse wheel turns it while the pointer is over the cards; after a full round (or at the
  *   start, going up) the wheel scrolls the page again, so you're never stuck.
  * - Drag or swipe: the cards follow your hand and settle in place. Arrows and ← → keys too.
  * One number (the position) places every card; a move writes only transforms, with no re-rendering.
- * Sizes are in one unit, --u, which follows the width and the height of the screen.
+ * The width of a card is --w, which follows the width and the height of the screen.
  */
 
 const REST = 2800; // ms between moves
 const WHEEL_STEP = 40; // wheel distance that counts as one card
 const WHEEL_GAP = 220; // ms between cards while the wheel keeps turning
 
-/** A card 0 to 7 places from the middle (enough to reach the screen edges on a short, wide screen): distance across (in --u), size, and how far it turns. */
-const X = [0, 10.8, 23.2, 39, 57.5, 76, 95, 114];
-const SIZE = [1, 1.09, 1.36, 2.02, 2.5, 2.7, 2.75, 2.8];
-const TURN = [0, 14, 28, 40, 46, 50, 52, 54];
+/** A card 0 to 5 places from the middle: distance across (in card widths), size, and how far it turns. */
+const X = [0, 1.05, 2.08, 3.08, 4.05, 5];
+const SIZE = [1, 1.01, 1.06, 1.1, 1.12, 1.12];
+const TURN = [0, 12, 26, 36, 42, 44];
 
 const between = (list: number[], at: number) => {
   const i = Math.min(Math.floor(at), list.length - 2);
@@ -37,13 +37,13 @@ function offset(i: number, pos: number, n: number) {
 
 function place(i: number, pos: number, n: number): CSSProperties {
   const d = offset(i, pos, n);
-  const far = Math.min(Math.abs(d), 7);
+  const far = Math.min(Math.abs(d), 5);
   const side = Math.sign(d);
   return {
     // turned so that each card's outer edge is the nearer one
-    transform: `translate3d(calc(var(--u) * ${(side * between(X, far)).toFixed(3)}), 0, 0) scale(${between(SIZE, far).toFixed(3)}) perspective(calc(var(--u) * 26)) rotateY(${(-side * between(TURN, far)).toFixed(2)}deg)`,
+    transform: `translate3d(calc(var(--w) * ${(side * between(X, far)).toFixed(3)}), 0, 0) scale(${between(SIZE, far).toFixed(3)}) perspective(calc(var(--w) * 3.4)) rotateY(${(-side * between(TURN, far)).toFixed(2)}deg)`,
     // hidden before it crosses from one end of the loop to the other
-    visibility: Math.abs(d) < 7 ? "visible" : "hidden",
+    visibility: Math.abs(d) < 4.5 ? "visible" : "hidden",
   };
 }
 
@@ -67,11 +67,9 @@ export default function CurvedCarousel<T>({
   // enough cards that the loop's join is always off screen
   const loop = n ? Array.from({ length: Math.ceil(15 / n) }, () => items).flat() : [];
   const total = loop.length;
-  const [playing, setPlaying] = useState(true);
   const wrap = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const play = useRef(true);
-  const api = useRef({ step: (_dir: 1 | -1) => {}, wake: () => {} });
+  const api = useRef({ step: (_dir: 1 | -1) => {} });
 
   useEffect(() => {
     const root = wrap.current;
@@ -103,7 +101,7 @@ export default function CurvedCarousel<T>({
     // (re)start the wait before the next move
     const wake = () => {
       window.clearTimeout(timer);
-      if (still || !play.current || !seen || hover || focus || dragging) return;
+      if (still || !seen || hover || focus || dragging) return;
       timer = window.setTimeout(() => {
         if (!document.hidden && inView()) go(target + 1);
         else wake();
@@ -114,7 +112,7 @@ export default function CurvedCarousel<T>({
       gsap.to(at, { pos: to, duration: still ? 0 : quick ? 0.7 : 1.1, ease: "expo.out", overwrite: true, onUpdate: draw });
       wake();
     };
-    api.current = { step: (dir) => go(target + dir), wake };
+    api.current = { step: (dir) => go(target + dir) };
 
     const io = new IntersectionObserver(
       ([e]) => {
@@ -164,7 +162,7 @@ export default function CurvedCarousel<T>({
     };
     const move = (e: PointerEvent) => {
       if (!dragging) return;
-      const width = el.clientWidth * 0.12; // hand travel for one card
+      const width = cards[0].offsetWidth * 0.8; // hand travel for one card
       moved = Math.max(moved, Math.abs(e.clientX - startX));
       speed = (lastX - e.clientX) / width / Math.max(1, e.timeStamp - lastT);
       lastX = e.clientX;
@@ -239,14 +237,8 @@ export default function CurvedCarousel<T>({
     };
   }, [n, total]);
 
-  const toggle = () => {
-    play.current = !play.current;
-    setPlaying(play.current);
-    api.current.wake();
-  };
-
   if (!n) return null;
-  const round = "grid size-11 shrink-0 place-items-center rounded-full border border-line text-ink transition-colors hover:border-ink hover:bg-ink hover:text-white";
+  const arrow = "grid size-11 shrink-0 place-items-center rounded-control border border-line text-ink transition-colors hover:border-ink hover:bg-ink hover:text-white";
 
   return (
     <div
@@ -262,14 +254,15 @@ export default function CurvedCarousel<T>({
     >
       <div
         ref={stage}
-        className="grid h-[calc(var(--u)*24)] cursor-grab touch-pan-y place-items-center overflow-hidden select-none [--u:2.5cqw] active:cursor-grabbing sm:h-[calc(var(--u)*42)] sm:[--u:clamp(5px,calc((100svh/var(--z)_-_370px)/40),1cqw)]"
+        onDragStart={(e) => e.preventDefault()}
+        className="grid h-[calc(var(--w)*1.58)] cursor-grab touch-pan-y place-items-center overflow-hidden select-none [--w:68cqw] active:cursor-grabbing sm:[--w:clamp(210px,min(19cqw,calc((100svh/var(--z)_-_325px)*0.65)),360px)]"
       >
         {loop.map((item, i) => (
           <div
             key={`${itemKey(item)}-${i}`}
             data-card
             aria-hidden={i >= n}
-            className="h-[calc(var(--u)*14)] w-[calc(var(--u)*10)] will-change-transform [grid-area:1/1]"
+            className="w-[var(--w)] will-change-transform [grid-area:1/1]"
             style={place(i, 0, total)}
           >
             {render(item, i >= n)}
@@ -277,19 +270,14 @@ export default function CurvedCarousel<T>({
         ))}
       </div>
 
-      <div data-land className="container-vm mt-3 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
-        <button type="button" aria-label="Previous" onClick={() => api.current.step(-1)} className={round}>
+      <div data-land className="container-vm mt-1 flex items-center justify-center gap-3">
+        <button type="button" aria-label="Previous" onClick={() => api.current.step(-1)} className={arrow}>
           <ChevronLeft aria-hidden className="size-5" />
         </button>
         {children}
-        <div className="flex gap-3">
-          <button type="button" aria-label={playing ? "Pause auto scroll" : "Start auto scroll"} onClick={toggle} className={`${round} motion-reduce:hidden`}>
-            {playing ? <Pause aria-hidden className="size-4" /> : <Play aria-hidden className="size-4" />}
-          </button>
-          <button type="button" aria-label="Next" onClick={() => api.current.step(1)} className={round}>
-            <ChevronRight aria-hidden className="size-5" />
-          </button>
-        </div>
+        <button type="button" aria-label="Next" onClick={() => api.current.step(1)} className={arrow}>
+          <ChevronRight aria-hidden className="size-5" />
+        </button>
       </div>
     </div>
   );
