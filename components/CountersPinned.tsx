@@ -48,7 +48,7 @@ export default function CountersPinned() {
 
   return (
     // no background of its own on wide screens: each column carries it, so the gaps show what's behind
-    <section ref={ref} aria-label="The Maldives in numbers" className="relative z-20 overflow-y-clip bg-shell sm:bg-transparent">
+    <section ref={ref} aria-label="The Maldives in numbers" className="relative z-20 overflow-y-clip bg-white sm:bg-transparent">
       <div className="flex flex-col px-3 sm:grid sm:h-[calc(100svh/var(--z)_-_68px)] sm:min-h-[560px] sm:grid-cols-3 sm:px-0">
         {/* phones: the title leads */}
         <p className="border-x border-line px-5 py-8 text-[38px] leading-[1.08] font-medium tracking-[-0.03em] text-balance text-ink sm:hidden">
@@ -57,7 +57,7 @@ export default function CountersPinned() {
 
         {STATS.map((s, i) => (
           // the outer columns include the page margin, so the background reaches the screen edges
-          <div key={s.value} data-column className={`flex min-h-0 min-w-0 flex-col bg-shell ${i === 0 ? "sm:pl-6 lg:pl-8" : ""} ${i === STATS.length - 1 ? "sm:pr-6 lg:pr-8" : ""}`}>
+          <div key={s.value} data-column className={`flex min-h-0 min-w-0 flex-col bg-white ${i === 0 ? "sm:pl-6 lg:pl-8" : ""} ${i === STATS.length - 1 ? "sm:pr-6 lg:pr-8" : ""}`}>
             <div className={`flex h-full min-h-0 flex-col border-x border-line sm:border-x-0 sm:border-l ${i === STATS.length - 1 ? "sm:border-r" : ""}`}>
               <div className={`shrink-0 overflow-hidden ${s.height}`}>
                 <div
