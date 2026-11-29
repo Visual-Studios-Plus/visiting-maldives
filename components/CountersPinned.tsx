@@ -3,7 +3,7 @@ import { useRef } from "react";
 import { gsap, useGSAP, reduced } from "@/lib/gsap";
 
 /*
- * "The Maldives in numbers", one screen: three ruled columns, each headed by a coloured block that
+ * "The Maldives in numbers", one screen: three columns, each headed by a coloured block that
  * hangs from the top edge, longer from left to right, with a cut lower corner. The figure sits at
  * the foot of its block with its rank and label; the title is under the first block and the source
  * under the second. On phones the title leads and the blocks stack. They drop in on scroll.
@@ -51,14 +51,14 @@ export default function CountersPinned() {
     <section ref={ref} aria-label="The Maldives in numbers" className="relative z-20 overflow-y-clip bg-white sm:bg-transparent">
       <div className="flex flex-col px-3 sm:grid sm:h-[calc(100svh/var(--z)_-_68px)] sm:min-h-[560px] sm:grid-cols-3 sm:px-0">
         {/* phones: the title leads */}
-        <p className="border-x border-line px-5 py-8 text-[38px] leading-[1.08] font-medium tracking-[-0.03em] text-balance text-ink sm:hidden">
+        <p className="px-5 py-8 text-[38px] leading-[1.08] font-medium tracking-[-0.03em] text-balance text-ink sm:hidden">
           {TITLE}
         </p>
 
         {STATS.map((s, i) => (
           // the outer columns include the page margin, so the background reaches the screen edges
           <div key={s.value} data-column className={`flex min-h-0 min-w-0 flex-col bg-white ${i === 0 ? "sm:pl-6 lg:pl-8" : ""} ${i === STATS.length - 1 ? "sm:pr-6 lg:pr-8" : ""}`}>
-            <div className={`flex h-full min-h-0 flex-col border-x border-line sm:border-x-0 sm:border-l ${i === STATS.length - 1 ? "sm:border-r" : ""}`}>
+            <div className="flex h-full min-h-0 flex-col">
               <div className={`shrink-0 overflow-hidden ${s.height}`}>
                 <div
                   data-block
@@ -97,7 +97,7 @@ export default function CountersPinned() {
         ))}
 
         {/* phones: the source comes after all the figures */}
-        <p className="border-x border-line px-5 py-6 text-[14px] leading-snug text-ink sm:hidden">{SOURCE}</p>
+        <p className="px-5 py-6 text-[14px] leading-snug text-ink sm:hidden">{SOURCE}</p>
       </div>
     </section>
   );
