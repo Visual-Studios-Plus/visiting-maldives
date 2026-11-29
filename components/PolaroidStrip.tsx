@@ -59,7 +59,7 @@ export default function PolaroidStrip() {
                 "--pl": `${s.phone?.l ?? 0}%`,
                 "--pw": `${s.phone?.w ?? 0}%`,
                 "--pb": `${-(s.phone?.sink ?? 0)}cqw`,
-                transitionDelay: state === "up" ? `${i * 80}ms` : "0ms",
+                transitionDelay: state === "up" ? `${i * 130}ms` : "0ms",
               } as CSSProperties
             }
           >

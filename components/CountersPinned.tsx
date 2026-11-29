@@ -1,6 +1,7 @@
 "use client";
 import { useRef } from "react";
 import { gsap, useGSAP, reduced } from "@/lib/gsap";
+import PhoneReveal from "./PhoneReveal";
 
 /*
  * "The Maldives in numbers", one screen: three columns, each headed by a coloured block that
@@ -29,18 +30,18 @@ export default function CountersPinned() {
       const q = gsap.utils.selector(ref);
       // columns side by side only: stacked on phones, they would open gaps between the blocks
       gsap.matchMedia().add("(min-width: 600px)", () => {
+        gsap.from(q("[data-block]"), {
+          yPercent: -100,
+          duration: 1.1,
+          ease: "expo.out",
+          stagger: 0.12,
+          scrollTrigger: { trigger: ref.current, start: "top 60%", once: true },
+        });
         gsap.fromTo(
           q("[data-column]"),
           { yPercent: (i: number) => i * 28 },
           { yPercent: 0, ease: "none", scrollTrigger: { trigger: ref.current, start: "top bottom", end: "top 12%", scrub: 0.3 } },
         );
-      });
-      gsap.from(q("[data-block]"), {
-        yPercent: -100,
-        duration: 1.1,
-        ease: "expo.out",
-        stagger: 0.12,
-        scrollTrigger: { trigger: ref.current, start: "top 60%", once: true },
       });
     },
     { scope: ref },
@@ -49,9 +50,9 @@ export default function CountersPinned() {
   return (
     // no background of its own on wide screens: each column carries it, so the gaps show what's behind
     <section ref={ref} aria-label="The Maldives in numbers" className="relative z-20 overflow-y-clip bg-white sm:bg-transparent">
-      <div className="flex flex-col px-3 sm:grid sm:h-[calc(100svh/var(--z)_-_68px)] sm:min-h-[560px] sm:grid-cols-3 sm:px-0">
+      <PhoneReveal className="flex flex-col px-3 sm:grid sm:h-[calc(100svh/var(--z)_-_68px)] sm:min-h-[560px] sm:grid-cols-3 sm:px-0">
         {/* phones: the title leads */}
-        <p className="px-5 py-8 text-[38px] leading-[1.08] font-medium tracking-[-0.03em] text-balance text-ink sm:hidden">
+        <p data-appear className="px-5 py-8 text-[38px] leading-[1.08] font-medium tracking-[-0.03em] text-balance text-ink sm:hidden">
           {TITLE}
         </p>
 
@@ -62,6 +63,7 @@ export default function CountersPinned() {
               <div className={`shrink-0 overflow-hidden ${s.height}`}>
                 <div
                   data-block
+                  data-appear="side"
                   className={`${s.tone} @container flex h-full flex-col justify-end px-6 pt-8 pb-9 [clip-path:polygon(0_0,100%_0,100%_100%,36px_100%,0_calc(100%-36px))] lg:px-12 lg:pb-12`}
                 >
                   <p className="flex items-start">
@@ -97,8 +99,8 @@ export default function CountersPinned() {
         ))}
 
         {/* phones: the source comes after all the figures */}
-        <p className="px-5 py-6 text-[14px] leading-snug text-ink sm:hidden">{SOURCE}</p>
-      </div>
+        <p data-appear className="px-5 py-6 text-[14px] leading-snug text-ink sm:hidden">{SOURCE}</p>
+      </PhoneReveal>
     </section>
   );
 }

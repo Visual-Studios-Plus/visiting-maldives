@@ -70,20 +70,8 @@ export default function Navbar({ featured }: { featured: FeaturedGuide[] }) {
         }`}
       >
         <nav className="container-vm flex h-[68px] items-center justify-between gap-4" aria-label="Main">
-          {/* left: menu button (phones), logo, then the links */}
-          <div className="flex items-center gap-2 lg:gap-6">
-            <button
-              type="button"
-              onClick={() => setOpen((o) => !o)}
-              aria-expanded={open}
-              aria-label={open ? "Close menu" : "Open menu"}
-              className="-ml-2 grid size-11 place-items-center lg:hidden"
-            >
-              <span className="relative block h-3 w-6">
-                <span className={`absolute left-0 h-0.5 w-6 bg-current transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${open ? "top-1.5 rotate-45" : "top-0"}`} />
-                <span className={`absolute left-0 h-0.5 w-6 bg-current transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${open ? "top-1.5 -rotate-45" : "top-3"}`} />
-              </span>
-            </button>
+          {/* left: logo, then the links */}
+          <div className="flex items-center lg:gap-6">
             <Link href="/" aria-label="Visiting Maldives home" className="shrink-0">
               <Mark className="size-9" tone={onPhoto || open ? "white" : "red"} />
             </Link>
@@ -114,11 +102,17 @@ export default function Navbar({ featured }: { featured: FeaturedGuide[] }) {
             >
               Plan your trip
             </Link>
-            <button type="button" aria-label="Search" onClick={() => setOpen(true)} className="-mr-2 grid size-11 place-items-center sm:hidden">
-              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" strokeLinecap="round" />
-              </svg>
+            <button
+              type="button"
+              onClick={() => setOpen((o) => !o)}
+              aria-expanded={open}
+              aria-label={open ? "Close menu" : "Open menu"}
+              className="-mr-2 grid size-11 place-items-center lg:hidden"
+            >
+              <span className="relative block h-3 w-6">
+                <span className={`absolute left-0 h-0.5 w-6 bg-current transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${open ? "top-1.5 rotate-45" : "top-0"}`} />
+                <span className={`absolute left-0 h-0.5 w-6 bg-current transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${open ? "top-1.5 -rotate-45" : "top-3"}`} />
+              </span>
             </button>
           </div>
         </nav>

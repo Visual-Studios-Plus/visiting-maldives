@@ -15,6 +15,7 @@ import { photo, isCommons } from "@/lib/data";
  * - Clicking opens the strip across the whole section, with the title, a line of copy, a round
  *   detail photo and a link. Close with the button or Esc.
  * - Without a mouse the strips are already raised, and a tap opens one.
+ * - On phones the rows wipe in from the left one by one as you scroll to them.
  * Nothing moves with scrolling and nothing runs until you point at it.
  */
 export type GalleryColumn = {
@@ -82,9 +83,12 @@ export default function ColumnGallery({ items, title, accent }: { items: Gallery
       const closing = new Set<number>();
       const wanted = layers.map(() => false);
 
+      // phone rows still waiting to be scrolled to
+      const waiting = new Set<number>(phone.matches && !reduced() ? layers.map((_, i) => i) : []);
+
       /** Where a photo sits when closed: its column (or row), raised or tucked under the edge. */
       const closed = (i: number, raised: boolean): Cut => {
-        if (phone.matches) return { l: 0, r: 100, tl: i * share, tr: i * share, b: (i + 1) * share };
+        if (phone.matches) return { l: 0, r: waiting.has(i) ? 0 : 100, tl: i * share, tr: i * share, b: (i + 1) * share };
         const top = raised || !mouse.matches ? 0 : 100;
         return { l: i * share, r: (i + 1) * share, tl: top, tr: top, b: 100 };
       };
@@ -145,6 +149,21 @@ export default function ColumnGallery({ items, title, accent }: { items: Gallery
         });
       };
 
+      const arrive = new IntersectionObserver(
+        (entries) =>
+          entries
+            .filter((e) => e.isIntersecting)
+            .forEach((e, k) => {
+              const i = Number((e.target as HTMLElement).dataset.hit);
+              arrive.unobserve(e.target);
+              if (!waiting.delete(i) || opened === i) return;
+              gsap.to(cuts[i], { r: 100, duration: 0.9, ease: "expo.inOut", delay: k * 0.18, overwrite: "auto", onUpdate: () => draw(i) });
+            }),
+        { rootMargin: "0px 0px -15% 0px", threshold: 0.35 },
+      );
+      // each row's button covers just that row, so it tells when the row is reached
+      if (waiting.size) root.querySelectorAll("[data-hit]").forEach((b) => arrive.observe(b));
+
       const relayout = () =>
         layers.forEach((_, i) => {
           if (i === opened) return;
@@ -155,6 +174,7 @@ export default function ColumnGallery({ items, title, accent }: { items: Gallery
       phone.addEventListener("change", relayout);
       mouse.addEventListener("change", relayout);
       return () => {
+        arrive.disconnect();
         phone.removeEventListener("change", relayout);
         mouse.removeEventListener("change", relayout);
       };

@@ -16,13 +16,15 @@ export default function CardExpand({ children, className = "" }: { children: Rea
   useGSAP(
     () => {
       if (reduced()) return;
+      // phones keep the section still: its rows reveal themselves one by one
+      if (window.matchMedia("(max-width: 599px)").matches) return;
       const card = ref.current!;
       const inner = card.firstElementChild as HTMLElement;
 
       let radius = -1;
       const draw = (p: number) => {
         const full = p >= 0.999;
-        const inset = window.innerWidth < 600 ? 0.04 : 0.09;
+        const inset = 0.09;
         const s = 1 - 2 * inset * (1 - p);
         card.style.transform = full ? "" : `scaleX(${s})`;
         inner.style.transform = full ? "" : `scaleX(${1 / s})`;
