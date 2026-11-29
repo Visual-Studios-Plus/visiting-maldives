@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "./Logo";
+import PolaroidStrip from "./PolaroidStrip";
 
 const cols = [
   { title: "Explore", links: [["Things to do", "/things-to-do"], ["Islands & atolls", "/atolls"], ["Where to stay", "/stay"], ["Eat & drink", "/eat-drink"], ["What's on", "/whats-on"]] },
@@ -10,7 +11,10 @@ const cols = [
 export default function Footer() {
   return (
     <footer className="bg-ink text-white">
-      <div className="container-vm grid gap-12 py-16 lg:grid-cols-[1.4fr_repeat(3,1fr)] lg:py-24">
+      <div className="bg-white pt-8 lg:pt-12">
+        <PolaroidStrip />
+      </div>
+      <div className="container-vm grid gap-12 pt-10 pb-16 lg:grid-cols-[1.4fr_repeat(3,1fr)] lg:pt-12 lg:pb-24">
         <div>
           <Logo light />
           <p className="mt-6 max-w-xs text-[28px] leading-8 font-semibold tracking-tight">
