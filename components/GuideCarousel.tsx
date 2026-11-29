@@ -2,226 +2,66 @@
 import Link from "next/link";
 import { useRef } from "react";
 import { gsap, useGSAP, reduced, splitReveal } from "@/lib/gsap";
-import type { GuideSummary } from "@/lib/data";
-import GuideCard from "./GuideCard";
+import { categories, type GuideSummary } from "@/lib/data";
+import CurvedCarousel from "./CurvedCarousel";
+import GuideSlide from "./GuideSlide";
 
 /*
- * "Start with our most-read guides": an endless, slowly drifting row of guide cards.
- * - Infinite: cards are positioned on a loop each frame, so the row never ends.
- * - Flat row: cards slide side by side, all the same size and fully visible (no tilt, no 3D).
- * - Control: drag or swipe with momentum, arrows glide one card, hovering pauses the drift.
- * - Entrance: title lines rise, then the cards sweep up into place.
- * Only one transform (x) changes per frame, only for the cards on screen, with no layout reads.
- * It only runs while the row is on screen. Phones get a tighter gap.
+ * "Start with our most-read guides": a centred heading and button, the guides on a curved row
+ * (CurvedCarousel), and the kinds of guide numbered underneath. The title lines rise in as it
+ * scrolls into view.
  */
-const SPEED = 38; // px per second of idle drift
-
 export default function GuideCarousel({ guides }: { guides: GuideSummary[] }) {
   const wrap = useRef<HTMLElement>(null);
-  const stage = useRef<HTMLDivElement>(null);
-  const api = useRef<{ nudge: (dir: 1 | -1) => void }>({ nudge: () => {} });
+  // only the kinds that have guides, four at most
+  const kinds = categories.filter((c) => guides.some((g) => g.category === c)).slice(0, 4);
 
   useGSAP(
     () => {
       splitReveal(wrap.current);
-      const el = stage.current!;
-      const cards = gsap.utils.toArray<HTMLElement>("[data-loop-card]", el);
-      // no guides (e.g. the content store returned nothing): nothing to loop
-      if (!el || !cards.length) return;
-      const still = reduced();
-
-      // Geometry, measured once and on resize
-      // Phones get a tighter gap
-      let W = 0, cardW = 0, step = 0, loop = 0;
-      const measure = () => {
-        W = el.clientWidth;
-        cardW = cards[0].offsetWidth;
-        step = cardW + (W < 640 ? 14 : 20);
-        loop = step * cards.length;
-      };
-      measure();
-
-      // Motion state — start with the first guide in the centre
-      let pos = -(W / 2 - cardW / 2); // how far the row has travelled (px)
-      let vel = still ? 0 : SPEED; // px/s, eases between drift, pause and fling
-      const target = { speed: still ? 0 : SPEED };
-      let dragging = false;
-
-      const setters = cards.map((c) => ({
-        el: c,
-        x: gsap.quickSetter(c, "x", "px") as (v: number) => void,
-        shown: undefined as boolean | undefined, // decided on the first frame
-      }));
-      const wrapX = (v: number) => gsap.utils.wrap(-step, loop - step, v);
-
-      // Performance: of the 16 cards only the 3–5 on screen are visible at a time. Off-screen cards
-      // are hidden and skipped (no transform writes, nothing for the GPU to draw).
-      const render = () => {
-        for (let i = 0; i < setters.length; i++) {
-          const s = setters[i];
-          const x = wrapX(i * step - pos); // left edge of this card
-          const onScreen = x > -cardW - 60 && x < W + 60;
-          if (onScreen !== s.shown) {
-            s.shown = onScreen;
-            s.el.style.visibility = onScreen ? "" : "hidden";
-            // visible cards get their own GPU layer, so moving them only slides a finished image
-            // (no repaint of photo, gradient and shadow each frame); hidden cards release theirs
-            s.el.style.willChange = onScreen ? "transform" : "auto";
-          }
-          if (onScreen) s.x(x);
-        }
-      };
-
-      const tick = (...[, dt]: [number, number]) => {
-        if (!dragging) {
-          vel += (target.speed - vel) * Math.min(1, dt / 400); // ease towards drift / pause
-          pos += (vel * dt) / 1000;
-        }
-        render();
-      };
-      // Run only while the row is on screen (and the tab is visible): saves battery on phones
-      let running = false;
-      const run = (on: boolean) => {
-        if (on === running) return;
-        running = on;
-        if (on) gsap.ticker.add(tick);
-        else gsap.ticker.remove(tick);
-      };
-      const io = new IntersectionObserver(([e]) => run(e.isIntersecting), { rootMargin: "100px 0px" });
-      io.observe(el);
-      render();
-
-      // Arrows: glide exactly one card
-      let glide: gsap.core.Tween | null = null;
-      api.current.nudge = (dir) => {
-        glide?.kill();
-        const o = { p: pos };
-        glide = gsap.to(o, { p: pos + dir * step, duration: 0.9, ease: "power3.inOut", onUpdate: () => (pos = o.p) });
-      };
-
-      // Hover pauses; leaving resumes
-      const pause = () => (target.speed = 0);
-      const resume = () => (target.speed = still ? 0 : SPEED);
-      el.addEventListener("pointerenter", pause);
-      el.addEventListener("pointerleave", resume);
-
-      // Drag / swipe with momentum
-      let startX = 0, lastX = 0, lastT = 0, moved = 0;
-      const down = (e: PointerEvent) => {
-        if (e.button !== 0) return;
-        dragging = true;
-        glide?.kill();
-        startX = lastX = e.clientX;
-        lastT = performance.now();
-        moved = 0;
-        // No pointer capture yet: capturing on press sends the click to the stage instead of
-        // the card, so tapping a card (or its "Read guide" button) did nothing.
-      };
-      const move = (e: PointerEvent) => {
-        if (!dragging) return;
-        const dx = e.clientX - lastX;
-        const now = performance.now();
-        pos -= dx;
-        vel = (-dx / Math.max(1, now - lastT)) * 1000;
-        lastX = e.clientX;
-        lastT = now;
-        moved = Math.abs(e.clientX - startX);
-        // a real drag: now keep following the pointer even if it leaves the row
-        if (moved > 6 && !el.hasPointerCapture(e.pointerId)) el.setPointerCapture(e.pointerId);
-      };
-      const up = () => {
-        dragging = false; // vel keeps the fling, then eases back to the drift speed
-      };
-      // A drag is not a click. Listen on window (capture), which runs before the page-change
-      // curtain's document listener, so a drag that ends over a card never opens it.
-      const click = (e: MouseEvent) => {
-        if (moved > 6 && el.contains(e.target as Node)) {
-          e.preventDefault();
-          e.stopPropagation();
-        }
-        moved = 0;
-      };
-      el.addEventListener("pointerdown", down);
-      el.addEventListener("pointermove", move);
-      el.addEventListener("pointerup", up);
-      el.addEventListener("pointercancel", up);
-      window.addEventListener("click", click, true);
-
-      const onResize = () => {
-        measure();
-        render();
-      };
-      window.addEventListener("resize", onResize);
-
-      // Entrance: cards sweep up from below, centre first
-      if (!still) {
-        gsap.from(gsap.utils.toArray("[data-loop-inner]", el), {
-          yPercent: 40,
-          autoAlpha: 0,
-          duration: 1.2,
-          ease: "expo.out",
-          stagger: { each: 0.06, from: "center" },
-          scrollTrigger: { trigger: wrap.current, start: "top 60%", once: true, refreshPriority: -1 },
-        });
-        gsap.from("[data-land]", { y: 30, autoAlpha: 0, duration: 0.9, stagger: 0.1, scrollTrigger: { trigger: wrap.current, start: "top 60%", once: true, refreshPriority: -1 } });
-      }
-
-      return () => {
-        run(false);
-        io.disconnect();
-        window.removeEventListener("resize", onResize);
-        window.removeEventListener("click", click, true);
-      };
+      if (reduced()) return;
+      gsap.from("[data-land]", { y: 30, autoAlpha: 0, duration: 0.9, stagger: 0.1, scrollTrigger: { trigger: wrap.current, start: "top 60%", once: true, refreshPriority: -1 } });
     },
     { scope: wrap },
   );
 
-  const arrow = "grid size-11 place-items-center rounded-control border border-line text-ink transition-colors hover:border-ink hover:bg-ink hover:text-white";
-  // two laps of the list so the loop is always wider than the screen
-  const loopCards = [...guides, ...guides];
-
   return (
-    <section ref={wrap} className="overflow-x-clip py-12 lg:py-24">
-      <div>
-        <div className="container-vm text-center">
-          <span data-land className="eyebrow inline-block rounded-control bg-shell px-2.5 py-1 text-red">
-            Travel guides
-          </span>
-          <h2 className="mt-4 text-[36px] leading-[1.03] font-semibold tracking-[-0.03em] sm:text-[48px] lg:text-[60px]">Start with our most-read guides</h2>
-        </div>
-
-        <div
-          ref={stage}
-          className="relative mt-8 h-[380px] cursor-grab sm:mt-12 sm:h-[460px] touch-pan-y select-none active:cursor-grabbing lg:h-[520px]"
-          aria-label="Most-read guides, scrolling. Drag, or use the arrows."
-          role="region"
+    <section ref={wrap} className="overflow-x-clip py-6">
+      <div className="container-vm flex flex-col items-center text-center">
+        <p data-land className="text-[16px] font-semibold text-red">
+          Travel guides
+        </p>
+        <h2 className="mt-2 max-w-2xl text-[32px] leading-[1.08] font-semibold tracking-[-0.03em] text-balance sm:text-[44px]">Start with our most-read guides</h2>
+        <p data-land className="mt-2 text-[15px] text-driftwood">
+          Reefs, islands and heritage, written up with checked facts.
+        </p>
+        <Link
+          data-land
+          href="/things-to-do"
+          className="group mt-3 inline-flex items-center gap-3 rounded-full border border-line py-1.5 pr-1.5 pl-5 text-[15px] font-semibold transition-colors hover:border-ink"
         >
-          {loopCards.map((g, i) => (
-            <div
-              key={`${g.slug}-${i}`}
-              data-loop-card
-              aria-hidden={i >= guides.length}
-              className="absolute top-0 left-0 w-[270px] sm:w-[320px] lg:w-[360px]"
-            >
-              <div data-loop-inner>
-                <GuideCard guide={g} tall sizes="360px" />
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div data-land className="mt-6 flex items-center justify-center gap-3">
-          <button type="button" aria-label="Previous guide" onClick={() => api.current.nudge(-1)} className={arrow}>
-            ←
-          </button>
-          <Link href="/things-to-do" className="rounded-control border border-line px-5 py-2.5 text-[15px] font-medium transition-colors hover:border-red hover:bg-red hover:text-white">
-            View all guides
-          </Link>
-          <button type="button" aria-label="Next guide" onClick={() => api.current.nudge(1)} className={arrow}>
+          See all guides
+          <span aria-hidden className="grid size-9 place-items-center rounded-full bg-red text-white transition-colors group-hover:bg-ink">
             →
-          </button>
-        </div>
+          </span>
+        </Link>
       </div>
+
+      <CurvedCarousel items={guides} itemKey={(g) => g.slug} label="Most-read guides" render={(g, copy) => <GuideSlide guide={g} copy={copy} />}>
+        <ul className="order-last flex w-full flex-wrap justify-center gap-x-8 gap-y-2 sm:order-none sm:w-auto sm:gap-x-12">
+          {kinds.map((c, i) => (
+            <li key={c}>
+              <Link href={`/things-to-do?c=${encodeURIComponent(c)}`} className="group block text-center">
+                <span className="block text-[14px] font-semibold">
+                  <span className="text-red">#</span>
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+                <span className="block text-[14px] text-driftwood group-hover:text-red">{c}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </CurvedCarousel>
     </section>
   );
 }

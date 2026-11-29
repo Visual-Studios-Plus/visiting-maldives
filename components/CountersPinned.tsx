@@ -1,136 +1,104 @@
 "use client";
-import Image from "next/image";
 import { useRef } from "react";
 import { gsap, useGSAP, reduced } from "@/lib/gsap";
-import { P, photo } from "@/lib/data";
 
 /*
- * "The Maldives in numbers": pinned, and driven by your scroll.
- * - Each number simply rises into view (no counting-up effect).
- * - Camera pull-back: the aerial of Malé starts tight, then pulls back.
- * - Each divider draws itself as its number lands; each label decodes from scrambled letters.
- * Only transforms and opacity change while scrolling.
+ * "The Maldives in numbers", one screen: three ruled columns, each headed by a coloured block that
+ * hangs from the top edge, longer from left to right, with a cut lower corner. The figure sits at
+ * the foot of its block with its rank and label; the title is under the first block and the source
+ * under the second. On phones the title leads and the blocks stack. They drop in on scroll.
+ *
+ * Arriving: the section rises over the one before it a column at a time, left first, in the same
+ * staircase as the blocks, and the columns are level by the time it fills the screen.
  */
 const STATS = [
-  { value: "1,192", label: "Coral islands", note: "About 187 are lived on; the rest are resorts, farms or empty sand." },
-  { value: "26", label: "Natural atolls", note: "Rings of reef around a lagoon, grouped into 20 administrative atolls." },
-  { value: "99%", label: "Ocean", note: "The country is mostly sea, so every trip includes a boat, seaplane or ferry." },
-  { value: "2", label: "Monsoon seasons", note: "Dry northeast Dec–Apr; wetter southwest May–Nov, best for mantas and surf." },
+  { value: "1,192", label: ["coral islands", "about 187 lived on"], tone: "bg-ink text-white", height: "sm:h-[50%]" },
+  { value: "26", label: ["natural atolls", "20 administrative"], tone: "bg-lagoon text-white", height: "sm:h-[65%]" },
+  { value: "99", unit: "%", label: ["ocean", "the rest is island"], tone: "bg-red text-white", height: "sm:h-[79%]" },
 ];
-/** The number as written, with the % in the accent colour. */
-function Num({ value }: { value: string }) {
-  return (
-    <>
-      {value.split(/(%)/).map((part, i) =>
-        part === "%" ? (
-          <span key={i} className="text-red">
-            %
-          </span>
-        ) : (
-          part
-        ),
-      )}
-    </>
-  );
-}
 
-const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const TITLE = "99% sea, 1% island: the Maldives";
+const SOURCE = "Source: Maldives Bureau of Statistics, checked 3 Nov 2026.";
 
 export default function CountersPinned() {
   const ref = useRef<HTMLElement>(null);
 
   useGSAP(
     () => {
-      const q = gsap.utils.selector(ref);
       if (reduced()) return;
-
-      const tl = gsap.timeline({
-        defaults: { ease: "none" },
-        scrollTrigger: { trigger: ref.current, start: "top top", end: "+=160%", pin: true, scrub: 1, anticipatePin: 1 },
+      const q = gsap.utils.selector(ref);
+      // columns side by side only: stacked on phones, they would open gaps between the blocks
+      gsap.matchMedia().add("(min-width: 600px)", () => {
+        gsap.fromTo(
+          q("[data-column]"),
+          { yPercent: (i: number) => i * 28 },
+          { yPercent: 0, ease: "none", scrollTrigger: { trigger: ref.current, start: "top bottom", end: "top 12%", scrub: 0.3 } },
+        );
       });
-
-      // Camera: tight → wide. Transform only: animating a blur on a full-screen photo while
-      // scrolling repaints the whole image every frame and was the main cause of scroll lag.
-      tl.fromTo(q("[data-bg]"), { scale: 1.9 }, { scale: 1, duration: 1, ease: "power2.out" }, 0);
-      tl.from(q("[data-eyebrow], [data-intro] > *"), { y: 30, autoAlpha: 0, duration: 0.2, stagger: 0.04 }, 0.02);
-
-      // Each stat: the number rises in, its divider draws, its label decodes
-      // all four appear together, rather than one after another
-      q("[data-stat]").forEach((stat) => {
-        const at = 0.08;
-        const s = stat as HTMLElement;
-        tl.from(s.querySelector("[data-num]"), { yPercent: 40, autoAlpha: 0, duration: 0.25, ease: "power2.out" }, at);
-        tl.fromTo(s.querySelector("[data-rule]"), { scaleX: 0 }, { scaleX: 1, duration: 0.45, ease: "power2.inOut" }, at);
-        tl.from(s.querySelector("[data-note]"), { y: 12, autoAlpha: 0, duration: 0.25 }, at + 0.25);
-
-        // Label decodes from scrambled letters as the scrub passes it
-        const label = s.querySelector<HTMLElement>("[data-label]")!;
-        const text = label.dataset.text!;
-        const p = { v: 0 };
-        tl.to(p, {
-          v: 1,
-          duration: 0.35,
-          onUpdate: () => {
-            // snap to the real word near the end, so a scrub that stops a frame short still reads correctly
-            const n = p.v > 0.9 ? text.length : Math.floor(p.v * text.length);
-            const next = text
-              .split("")
-              .map((c, j) => (j < n || c === " " ? c : GLYPHS[(j * 7 + Math.floor(p.v * 40)) % GLYPHS.length]))
-              .join("");
-            // write only when the letters actually change, so most scroll frames touch nothing
-            if (label.textContent !== next) label.textContent = next;
-          },
-        }, at + 0.15);
+      gsap.from(q("[data-block]"), {
+        yPercent: -100,
+        duration: 1.1,
+        ease: "expo.out",
+        stagger: 0.12,
+        scrollTrigger: { trigger: ref.current, start: "top 60%", once: true },
       });
-      tl.from(q("[data-source]"), { autoAlpha: 0, duration: 0.15 }, 0.75);
-      tl.to({}, { duration: 0.15 }); // a beat to read before the pin releases
-      // Measure now. Until its first refresh the trigger reads start = end = 0, so at scroll 0 the
-      // scene counts as finished: it renders its end state (full-size card) and then scrubs back.
-      tl.scrollTrigger?.refresh();
-      tl.progress(tl.scrollTrigger?.progress ?? 0);
     },
     { scope: ref },
   );
 
   return (
-    // React-owned wrapper: GSAP's pin-spacer lives inside it, so page changes never trip over it
-    <div>
-      <section ref={ref} className="relative flex h-[calc(100svh/var(--z))] items-center overflow-hidden bg-ink text-white">
-        <div data-bg className="absolute inset-0 will-change-transform">
-          <Image src={photo(P.maleAerial, 2000)} alt="" fill sizes="100vw" className="object-cover" />
-        </div>
-        {/* shade sits behind the text side; the aerial stays vivid on the right */}
-        <div className="absolute inset-0 bg-gradient-to-r from-ink/95 via-ink/80 to-ink/55" />
-        <div className="absolute inset-0 bg-gradient-to-t from-ink/60 via-transparent to-ink/30" />
-        <div className="container-vm relative grid items-center gap-12 lg:grid-cols-[0.9fr_1.4fr] lg:gap-16">
-          <div data-intro>
-            <p data-eyebrow className="eyebrow inline-block rounded-control bg-white/10 px-2.5 py-1">
-              The Maldives in numbers
-            </p>
-            <h2 data-no-split className="mt-5 text-[40px] leading-[1.02] font-semibold tracking-[-0.03em] sm:text-[56px]">
-              99% sea. <br />1% island.
-            </h2>
-            <p className="mt-5 max-w-sm leading-snug text-white/75">
-              A country spread thin across the Indian Ocean. Plan by atoll and transfer time, not by map distance.
-            </p>
-            <p data-source className="mt-8 font-mono text-[12px] text-white/55">Source: Maldives Bureau of Statistics · Checked 3 Nov 2026</p>
-          </div>
-          <div className="grid grid-cols-1 gap-x-10 gap-y-10 sm:grid-cols-2">
-            {STATS.map((s) => (
-              <div key={s.label} data-stat className="relative pt-5">
-                <span data-rule className="absolute top-0 left-0 h-px w-full origin-left bg-white/35" />
-                <p data-num className="text-[56px] leading-none font-semibold tracking-[-0.04em] sm:text-[72px] xl:text-[96px]">
-                  <Num value={s.value} />
-                </p>
-                <p data-label data-text={s.label.toUpperCase()} className="mt-3 font-mono text-[12px] tracking-wide text-white/80 [contain:layout_paint]">
-                  {s.label.toUpperCase()}
-                </p>
-                <p data-note className="mt-2 max-w-xs text-[15px] leading-snug text-white/65">{s.note}</p>
+    // no background of its own on wide screens: each column carries it, so the gaps show what's behind
+    <section ref={ref} aria-label="The Maldives in numbers" className="relative z-20 overflow-y-clip bg-shell sm:bg-transparent">
+      <div className="flex flex-col px-3 sm:grid sm:h-[calc(100svh/var(--z)_-_68px)] sm:min-h-[560px] sm:grid-cols-3 sm:px-0">
+        {/* phones: the title leads */}
+        <p className="border-x border-line px-5 py-8 text-[38px] leading-[1.08] font-medium tracking-[-0.03em] text-balance text-ink sm:hidden">
+          {TITLE}
+        </p>
+
+        {STATS.map((s, i) => (
+          // the outer columns include the page margin, so the background reaches the screen edges
+          <div key={s.value} data-column className={`flex min-h-0 min-w-0 flex-col bg-shell ${i === 0 ? "sm:pl-6 lg:pl-8" : ""} ${i === STATS.length - 1 ? "sm:pr-6 lg:pr-8" : ""}`}>
+            <div className={`flex h-full min-h-0 flex-col border-x border-line sm:border-x-0 sm:border-l ${i === STATS.length - 1 ? "sm:border-r" : ""}`}>
+              <div className={`shrink-0 overflow-hidden ${s.height}`}>
+                <div
+                  data-block
+                  className={`${s.tone} @container flex h-full flex-col justify-end px-6 pt-8 pb-9 [clip-path:polygon(0_0,100%_0,100%_100%,36px_100%,0_calc(100%-36px))] lg:px-12 lg:pb-12`}
+                >
+                  <p className="flex items-start">
+                    <span className="text-[36cqw] leading-[0.8] font-normal tracking-[-0.05em] whitespace-nowrap">{s.value}</span>
+                    {s.unit ? <span className="ml-3 text-[clamp(16px,5cqw,28px)] leading-none">({s.unit})</span> : null}
+                  </p>
+                  <div className="mt-8 grid grid-cols-[36%_1fr] text-[14px] leading-snug lg:text-[16px]">
+                    <span>rank {String(i + 1).padStart(2, "0")}/</span>
+                    <span>
+                      /{s.label[0]}
+                      <br />
+                      {s.label[1]}
+                    </span>
+                  </div>
+                </div>
               </div>
-            ))}
+
+              {/* under the first block: the title; under the second: where the figures come from */}
+              {i === 0 ? (
+                <div className="hidden flex-1 items-end px-6 pb-8 sm:flex lg:px-8 lg:pb-10">
+                  <h2 data-no-split className="max-w-[8.5em] text-[32px] leading-[1.1] font-medium tracking-[-0.03em] text-ink lg:text-[50px]">
+                    {TITLE}
+                  </h2>
+                </div>
+              ) : null}
+              {i === 1 ? (
+                <div className="hidden flex-1 items-end px-6 sm:flex sm:pb-8 lg:px-12 lg:pb-10">
+                  <p className="max-w-[240px] text-[14px] leading-snug text-ink lg:text-[16px]">{SOURCE}</p>
+                </div>
+              ) : null}
+            </div>
           </div>
-        </div>
-      </section>
-    </div>
+        ))}
+
+        {/* phones: the source comes after all the figures */}
+        <p className="border-x border-line px-5 py-6 text-[14px] leading-snug text-ink sm:hidden">{SOURCE}</p>
+      </div>
+    </section>
   );
 }

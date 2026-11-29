@@ -296,9 +296,9 @@ export const CloudShader = ({
     ).matches;
 
     const resize = () => {
-      // Clouds are soft, so render at half the CSS size and let the browser scale up: a
-      // fraction of the pixels (up to 16x fewer on a retina screen) for the same look.
-      const dpr = 0.5;
+      // Clouds are soft, so render well under the CSS size and let the browser scale up: a
+      // fraction of the pixels (up to 25x fewer on a retina screen) for the same look.
+      const dpr = 0.4;
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       const w = Math.max(1, Math.floor(width * dpr));
@@ -328,9 +328,22 @@ export const CloudShader = ({
       if (!document.hidden && onScreen && running && !frame) frame = requestAnimationFrame(draw);
     };
     document.addEventListener("visibilitychange", onVisibility);
+    // The shader is costly per frame and clouds drift slowly: 30 frames a second is plenty. While
+    // the page is scrolling, hold the last frame so the GPU is free for the scroll animations.
+    const FRAME = 1000 / 30;
+    let lastDraw = 0;
+    let lastScroll = -Infinity;
+    const onScroll = () => (lastScroll = performance.now());
+    window.addEventListener("scroll", onScroll, { passive: true });
     const draw = (now: number) => {
       frame = 0;
       if (!running || !onScreen || document.hidden) return;
+      // (2ms of slack, so a 60Hz screen lands on every second frame rather than every third)
+      if (now - lastDraw < FRAME - 2 || (lastDraw && now - lastScroll < 150)) {
+        frame = requestAnimationFrame(draw);
+        return;
+      }
+      lastDraw = now;
       const p = paramsRef.current;
       const elapsed = reduceMotion ? 0 : ((now - start) / 1000) * p.speed;
       const cloud = parseHex(p.cloudColor);
@@ -353,6 +366,7 @@ export const CloudShader = ({
       cancelAnimationFrame(frame);
       observer.disconnect();
       io.disconnect();
+      window.removeEventListener("scroll", onScroll);
       document.removeEventListener("visibilitychange", onVisibility);
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);

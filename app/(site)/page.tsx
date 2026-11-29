@@ -12,11 +12,18 @@ export default async function Home() {
     <>
       <SkyHero />
 
-      <GuideCarousel guides={guides.map(guideSummary)} />
+      {/* on screens tall enough to show them whole, each section holds still while the next rises over it */}
+      <div>
+        <div className="isolate [@media(min-width:600px)_and_(min-height:700px)]:sticky [@media(min-width:600px)_and_(min-height:700px)]:top-[68px]">
+          <GuideCarousel guides={guides.map(guideSummary)} />
+        </div>
 
-      <ExploreStack />
+        <div className="relative z-10 [@media(min-width:600px)_and_(min-height:700px)]:sticky [@media(min-width:600px)_and_(min-height:700px)]:top-[68px]">
+          <ExploreStack />
+        </div>
 
-      <CountersPinned />
+        <CountersPinned />
+      </div>
     </>
   );
 }
