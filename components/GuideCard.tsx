@@ -45,7 +45,8 @@ export default function GuideCard({ guide, tall = false, copy = false, compact =
         fill
         sizes={sizes}
         draggable={false}
-        className="object-cover transition-transform duration-700 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+        // no zoom on the moving carousel cards: scaling inside a turning card repaints it as it glides
+        className={`object-cover ${compact ? "" : "transition-transform duration-700 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100"}`}
       />
 
       {/* fade only behind the text at the bottom */}

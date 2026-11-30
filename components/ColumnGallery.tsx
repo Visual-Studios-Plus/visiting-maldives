@@ -16,7 +16,9 @@ import { photo, isCommons } from "@/lib/data";
  *   detail photo and a link. Close with the button or Esc.
  * - Without a mouse the strips are already raised, and a tap opens one.
  * - On phones the rows wipe in from the left one by one as you scroll to them.
- * Nothing moves with scrolling and nothing runs until you point at it.
+ * - Left alone with a mouse, the columns take turns: each raises its photo for a few seconds while
+ *   the section is on screen. Pointing at a column takes over at once.
+ * Nothing moves with scrolling.
  */
 export type GalleryColumn = {
   title: string;
@@ -35,6 +37,10 @@ type Cut = { l: number; r: number; b: number; tl: number; tr: number };
 
 const PHONE = "(max-width: 599px)";
 const MOUSE = "(hover: hover) and (pointer: fine)";
+/** Left alone: ms each column stays up, before the first one, and after the pointer leaves. */
+const TURN = 5000;
+const START = 800;
+const RESUME = 2000;
 
 /** The headings and hairlines, drawn once in ink on white and again in white on every photo. */
 function Face({ items, title, accent, onPhoto }: { items: GalleryColumn[]; title: string; accent: string; onPhoto?: boolean }) {
@@ -102,24 +108,56 @@ export default function ColumnGallery({ items, title, accent }: { items: Gallery
       const move = (i: number, to: Partial<Cut>, vars: gsap.TweenVars = {}) =>
         gsap.to(cuts[i], { ...to, duration: reduced() ? 0 : 0.7, ease: "expo.out", overwrite: "auto", onUpdate: () => draw(i), ...vars });
 
+      /** Raises or lowers a column's strip: one corner a moment before the other, so the edge leans. */
+      const raise = (i: number, on: boolean, fromLeft: boolean, duration = 0.6, ease = "expo.out") => {
+        const to = closed(i, on);
+        const lag = reduced() ? 0 : 0.09;
+        const first = fromLeft === on;
+        const vars = { duration: reduced() ? 0 : duration, ease, onUpdate: () => draw(i) };
+        gsap.killTweensOf(cuts[i]);
+        gsap.to(cuts[i], { ...vars, tl: to.tl, delay: first ? 0 : lag });
+        gsap.to(cuts[i], { ...vars, tr: to.tr, delay: first ? lag : 0 });
+      };
+
+      // Left alone, the columns take turns
+      let auto: number | null = null; // the column up by itself
+      let next = 0;
+      let seen = false;
+      let timer = 0;
+      const wait = (ms: number) => {
+        window.clearTimeout(timer);
+        if (seen) timer = window.setTimeout(turn, ms);
+      };
+      const turn = () => {
+        const busy = opened !== null || closing.size > 0 || wanted.some(Boolean);
+        if (busy || phone.matches || !mouse.matches || reduced()) return wait(RESUME);
+        if (auto !== null) raise(auto, false, false, 0.9, "expo.inOut");
+        auto = next;
+        next = (next + 1) % n;
+        raise(auto, true, true, 0.9, "expo.inOut");
+        wait(TURN);
+      };
+
       const lean = (i: number, on: boolean, fromLeft: boolean) => {
         const asked = wanted[i];
         wanted[i] = on;
+        if (on) {
+          // the pointer takes over: whichever column was up by itself steps down
+          if (auto !== null && auto !== i && opened === null) raise(auto, false, false);
+          auto = null;
+          next = (i + 1) % n;
+        } else wait(RESUME);
         // already up (or on its way): moving about inside the column changes nothing
         if (on && asked && cuts[i].tl + cuts[i].tr < 200) return;
         // a hover that lands on a closing column waits its turn, so it can't cut the close short
         if (opened !== null || closing.has(i) || phone.matches || !mouse.matches) return;
-        const to = closed(i, on);
-        // one corner starts a moment before the other, so the edge leans with the pointer
-        const lag = reduced() ? 0 : 0.09;
-        const first = fromLeft === on;
-        gsap.killTweensOf(cuts[i]);
-        gsap.to(cuts[i], { tl: to.tl, duration: reduced() ? 0 : 0.6, ease: "expo.out", delay: first ? 0 : lag, onUpdate: () => draw(i) });
-        gsap.to(cuts[i], { tr: to.tr, duration: reduced() ? 0 : 0.6, ease: "expo.out", delay: first ? lag : 0, onUpdate: () => draw(i) });
+        raise(i, on, fromLeft);
       };
       api.current.point = lean;
       api.current.open = (i) => {
         opened = i;
+        auto = null;
+        next = (i + 1) % n;
         closing.delete(i);
         gsap.killTweensOf(cuts[i]);
         gsap.set(layers[i], { zIndex: 20 });
@@ -145,6 +183,7 @@ export default function ColumnGallery({ items, title, accent }: { items: Gallery
             closing.delete(i);
             gsap.set(layers[i], { zIndex: i + 1 });
             if (wanted[i]) lean(i, true, true);
+            else wait(RESUME);
           },
         });
       };
@@ -164,17 +203,35 @@ export default function ColumnGallery({ items, title, accent }: { items: Gallery
       // each row's button covers just that row, so it tells when the row is reached
       if (waiting.size) root.querySelectorAll("[data-hit]").forEach((b) => arrive.observe(b));
 
-      const relayout = () =>
+      // turns run only while most of the section can be seen
+      const watch = new IntersectionObserver(
+        ([e]) => {
+          seen = e.intersectionRatio >= 0.6;
+          if (seen) return wait(START);
+          window.clearTimeout(timer);
+          if (auto !== null) raise(auto, false, false);
+          auto = null;
+          next = 0;
+        },
+        { threshold: 0.6 },
+      );
+      watch.observe(root);
+
+      const relayout = () => {
+        auto = null;
         layers.forEach((_, i) => {
           if (i === opened) return;
           gsap.killTweensOf(cuts[i]);
           Object.assign(cuts[i], closed(i, false));
           draw(i);
         });
+      };
       phone.addEventListener("change", relayout);
       mouse.addEventListener("change", relayout);
       return () => {
         arrive.disconnect();
+        watch.disconnect();
+        window.clearTimeout(timer);
         phone.removeEventListener("change", relayout);
         mouse.removeEventListener("change", relayout);
       };

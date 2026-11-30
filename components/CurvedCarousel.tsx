@@ -6,27 +6,31 @@ import { gsap, reduced } from "@/lib/gsap";
 /*
  * A row of cards on the inside of a curve: the middle one faces you and those to the sides turn
  * towards you, five across a wide screen. It loops round without end.
- * - Moves on by itself every few seconds; it waits while you point at a card, use the keyboard on
- *   it or can't see it.
- * - The mouse wheel turns it while the pointer is over the cards; after a full round (or at the
- *   start, going up) the wheel scrolls the page again, so you're never stuck.
- * - Drag or swipe: the cards follow your hand and settle in place. Arrows and ← → keys too.
+ * - Glides along by itself without stopping. It eases to a rest while you point at a card or use
+ *   the keyboard on it, and picks up again afterwards; it only runs while it can be seen.
+ * - Drag or swipe: the cards follow your hand, and a flick carries on and slows into the glide.
+ * - Arrows and ← → keys move one card. The mouse wheel is left to scroll the page.
  * One number (the position) places every card; a move writes only transforms, with no re-rendering.
  * The width of a card is --w, which follows the width and the height of the screen.
  */
 
-const REST = 2800; // ms between moves
-const WHEEL_STEP = 40; // wheel distance that counts as one card
-const WHEEL_GAP = 220; // ms between cards while the wheel keeps turning
+const GLIDE = 0.22; // cards a second
+const EASE = 600; // ms for the speed to settle after a pause, a flick or a drag
 
 /** A card 0 to 5 places from the middle: distance across (in card widths), size, and how far it turns. */
 const X = [0, 1.05, 2.08, 3.08, 4.05, 5];
 const SIZE = [1, 1.01, 1.06, 1.1, 1.12, 1.12];
 const TURN = [0, 12, 26, 36, 42, 44];
 
+// a smooth curve through the points (Catmull-Rom), so a card's path has no corners as it passes them
 const between = (list: number[], at: number) => {
   const i = Math.min(Math.floor(at), list.length - 2);
-  return list[i] + (list[i + 1] - list[i]) * Math.min(at - i, 1);
+  const t = Math.min(at - i, 1);
+  const a = list[i - 1] ?? 2 * list[i] - list[i + 1];
+  const b = list[i];
+  const c = list[i + 1];
+  const d = list[i + 2] ?? 2 * c - b;
+  return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 };
 
 /** Distance from the middle the short way round a loop of `n`: negative is to the left. */
@@ -39,9 +43,13 @@ function place(i: number, pos: number, n: number): CSSProperties {
   const d = offset(i, pos, n);
   const far = Math.min(Math.abs(d), 5);
   const side = Math.sign(d);
+  // size and turn ease through the middle (the same both ways), so nothing jerks as a card crosses it
+  const soft = Math.min(far, 1);
+  const turn = far < 1 ? TURN[1] * soft : between(TURN, far);
+  const size = far < 1 ? 1 + (SIZE[1] - 1) * soft * soft : between(SIZE, far);
   return {
     // turned so that each card's outer edge is the nearer one
-    transform: `translate3d(calc(var(--w) * ${(side * between(X, far)).toFixed(3)}), 0, 0) scale(${between(SIZE, far).toFixed(3)}) perspective(calc(var(--w) * 3.4)) rotateY(${(-side * between(TURN, far)).toFixed(2)}deg)`,
+    transform: `translate3d(calc(var(--w) * ${(side * far * (far < 1 ? X[1] : between(X, far) / far)).toFixed(4)}), 0, 0) scale(${size.toFixed(4)}) perspective(calc(var(--w) * 3.4)) rotateY(${(-side * turn).toFixed(3)}deg)`,
     // hidden before it crosses from one end of the loop to the other
     visibility: Math.abs(d) < 4.5 ? "visible" : "hidden",
   };
@@ -78,93 +86,86 @@ export default function CurvedCarousel<T>({
     const cards = Array.from(el.querySelectorAll<HTMLElement>("[data-card]"));
     const still = reduced();
     const at = { pos: 0 };
-    let target = 0;
-    let seen = false;
+    let speed = 0; // cards a second, easing towards the glide (or to rest)
+    let target = 0; // where an arrow or the keyboard is taking it
+    let moving: gsap.core.Tween | null = null;
     let hover = false;
     let focus = false;
     let dragging = false;
-    let timer = 0;
+    let covered = false;
+    let sinceLook = 0;
 
-    /** Whether the whole row is on screen with nothing risen over it. */
-    const inView = () => {
-      const box = el.getBoundingClientRect();
-      if (box.top < 0 || box.bottom > window.innerHeight + 24) return false;
-      const foot = document.elementFromPoint(box.left + box.width / 2, Math.min(box.bottom, window.innerHeight) - 4);
-      return !!foot && el.contains(foot);
-    };
     const draw = () =>
       cards.forEach((c, i) => {
         const s = place(i, at.pos, total);
-        c.style.transform = s.transform as string;
         c.style.visibility = s.visibility as string;
+        if (s.visibility !== "hidden") c.style.transform = s.transform as string;
       });
-    // (re)start the wait before the next move
-    const wake = () => {
-      window.clearTimeout(timer);
-      if (still || !seen || hover || focus || dragging) return;
-      timer = window.setTimeout(() => {
-        if (!document.hidden && inView()) go(target + 1);
-        else wake();
-      }, REST);
-    };
-    const go = (to: number, quick = false) => {
-      target = to;
-      gsap.to(at, { pos: to, duration: still ? 0 : quick ? 0.7 : 1.1, ease: "expo.out", overwrite: true, onUpdate: draw });
-      wake();
-    };
-    api.current = { step: (dir) => go(target + dir) };
 
-    const io = new IntersectionObserver(
-      ([e]) => {
-        seen = e.isIntersecting;
-        wake();
-      },
-      { threshold: 0.6 },
-    );
+    // every frame while the row is on screen
+    const tick = (_time: number, dt: number) => {
+      // another section may have risen over the row while it still counts as on screen
+      sinceLook += dt;
+      if (sinceLook > 400) {
+        sinceLook = 0;
+        const box = el.getBoundingClientRect();
+        const seen = document.elementFromPoint(box.left + box.width / 2, Math.max(box.top, 0) + Math.min(box.height, window.innerHeight) * 0.35);
+        covered = !!seen && !el.contains(seen);
+      }
+      if (dragging || moving || covered) return;
+      const goal = still || hover || focus ? 0 : GLIDE;
+      speed += (goal - speed) * (1 - Math.exp(-dt / (EASE / 3)));
+      if (Math.abs(speed) < 0.001) return;
+      at.pos += (speed * dt) / 1000;
+      draw();
+    };
+    let running = false;
+    const run = (on: boolean) => {
+      if (on === running) return;
+      running = on;
+      if (on) gsap.ticker.add(tick);
+      else gsap.ticker.remove(tick);
+    };
+    const io = new IntersectionObserver(([e]) => run(e.isIntersecting));
     io.observe(el);
 
-    // Wheel: turns the row for one round, then hands the scroll back
-    let rolled = 0;
-    let last = 0;
-    let turned = 0; // cards the wheel has gone through, 0 to n - 1
-    const wheel = (e: WheelEvent) => {
-      if (e.ctrlKey) return;
-      const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
-      const delta = (sideways ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 16 : 1);
-      if (!delta) return;
-      if (!sideways && ((delta > 0 && turned >= n - 1) || (delta < 0 && turned <= 0) || !inView())) return;
-      e.preventDefault();
-      rolled += delta;
-      if (Math.abs(rolled) < WHEEL_STEP || e.timeStamp - last < WHEEL_GAP) return;
-      last = e.timeStamp;
-      const dir = Math.sign(rolled);
-      turned = Math.max(0, Math.min(n - 1, turned + dir));
-      go(target + dir, true);
-      rolled = 0;
+    const go = (to: number) => {
+      target = to;
+      speed = 0;
+      moving?.kill();
+      moving = gsap.to(at, {
+        pos: to,
+        duration: still ? 0 : 0.9,
+        ease: "power3.inOut",
+        onUpdate: draw,
+        onComplete: () => (moving = null),
+      });
     };
+    api.current = { step: (dir) => go((moving ? target : Math.round(at.pos)) + dir) };
 
     // Drag or swipe
     let startX = 0;
     let startPos = 0;
-    let speed = 0;
+    let flick = 0; // cards a second under the hand
     let lastX = 0;
     let lastT = 0;
     let moved = 0;
     const down = (e: PointerEvent) => {
       if (e.button !== 0) return;
       dragging = true;
-      gsap.killTweensOf(at);
+      moving?.kill();
+      moving = null;
       startX = lastX = e.clientX;
       startPos = at.pos;
       lastT = e.timeStamp;
-      speed = moved = 0;
-      wake();
+      flick = moved = 0;
     };
     const move = (e: PointerEvent) => {
       if (!dragging) return;
-      const width = cards[0].offsetWidth * 0.8; // hand travel for one card
+      const width = cards[0].offsetWidth * 1.05; // hand travel for one card
       moved = Math.max(moved, Math.abs(e.clientX - startX));
-      speed = (lastX - e.clientX) / width / Math.max(1, e.timeStamp - lastT);
+      const now = ((lastX - e.clientX) / width / Math.max(1, e.timeStamp - lastT)) * 1000;
+      flick = flick * 0.6 + now * 0.4;
       lastX = e.clientX;
       lastT = e.timeStamp;
       if (moved <= 6) return;
@@ -172,12 +173,11 @@ export default function CurvedCarousel<T>({
       at.pos = startPos + (startX - e.clientX) / width;
       draw();
     };
-    const up = () => {
+    const up = (e: PointerEvent) => {
       if (!dragging) return;
       dragging = false;
-      // carry a flick on a little, then settle
-      const flick = moved > 6 ? Math.max(-2, Math.min(2, speed * 200)) : 0;
-      go(Math.round(at.pos + flick));
+      // let go while moving: carry on at that speed and slow into the glide
+      speed = moved > 6 && e.timeStamp - lastT < 80 ? Math.max(-5, Math.min(5, flick)) : 0;
     };
     // a drag is not a click: stop it on window (capture), before the page-change curtain sees it
     const click = (e: MouseEvent) => {
@@ -188,29 +188,20 @@ export default function CurvedCarousel<T>({
       moved = 0;
     };
     const over = (e: PointerEvent) => {
-      const on = e.pointerType === "mouse" && !!(e.target as Element).closest("[data-card]");
-      if (on !== hover) {
-        hover = on;
-        wake();
-      }
+      hover = e.pointerType === "mouse" && !!(e.target as Element).closest("[data-card]");
     };
     const leave = () => {
       hover = false;
-      wake();
+      if (moved <= 6) dragging = false; // let go outside the row before it became a drag
     };
     // a card reached by keyboard comes to the middle
     const focusIn = (e: FocusEvent) => {
       focus = (e.target as Element).matches(":focus-visible");
       const i = cards.indexOf((e.target as Element).closest<HTMLElement>("[data-card]")!);
-      if (focus && i >= 0) go(Math.round(target + offset(i, target, total)));
-      else wake();
+      if (focus && i >= 0) go(Math.round(at.pos + offset(i, at.pos, total)));
     };
-    const focusOut = () => {
-      focus = false;
-      wake();
-    };
+    const focusOut = () => (focus = false);
 
-    el.addEventListener("wheel", wheel, { passive: false });
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
@@ -221,10 +212,9 @@ export default function CurvedCarousel<T>({
     root.addEventListener("focusout", focusOut);
     window.addEventListener("click", click, true);
     return () => {
-      window.clearTimeout(timer);
-      gsap.killTweensOf(at);
+      run(false);
+      moving?.kill();
       io.disconnect();
-      el.removeEventListener("wheel", wheel);
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
@@ -262,7 +252,7 @@ export default function CurvedCarousel<T>({
             key={`${itemKey(item)}-${i}`}
             data-card
             aria-hidden={i >= n}
-            className="w-[var(--w)] will-change-transform [grid-area:1/1]"
+            className="w-[var(--w)] [backface-visibility:hidden] [grid-area:1/1] will-change-transform"
             style={place(i, 0, total)}
           >
             {render(item, i >= n)}
