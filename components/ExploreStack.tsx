@@ -1,10 +1,9 @@
-import CardExpand from "@/components/CardExpand";
 import ColumnGallery, { type GalleryColumn } from "@/components/ColumnGallery";
+import SectionHeading from "@/components/SectionHeading";
 import { P } from "@/lib/data";
 
 /*
- * "Ways to see the Maldives" on the homepage: four ways as a column gallery, which rises over
- * the guides as a card and opens to full width.
+ * "Ways to see the Maldives" on the homepage: four ways as a column gallery.
  */
 const WAYS: GalleryColumn[] = [
   {
@@ -49,21 +48,23 @@ const WAYS: GalleryColumn[] = [
   },
 ];
 
+const HEADING = {
+  eyebrow: "Experiences",
+  title: "Ways to see the Maldives",
+  text: "Four ways in, each with the best time to go.",
+};
+
 export default function ExploreStack() {
   return (
-    <CardExpand className="relative z-10">
-      <section aria-labelledby="ways-title" className="border-b border-line bg-white">
-        <h2 id="ways-title" data-no-split className="sr-only">
-          Ways to see the Maldives
-        </h2>
-        {/* on phones the title sits above the rows */}
-        <p aria-hidden className="container-vm py-8 text-[36px] leading-[1.05] font-semibold tracking-[-0.03em] sm:hidden">
-          Ways to see
-          <br />
-          <span className="text-driftwood">the Maldives</span>
-        </p>
-        <ColumnGallery items={WAYS} title="Ways to see" accent="the Maldives" />
-      </section>
-    </CardExpand>
+    <section aria-labelledby="ways-title" className="bg-white">
+      <h2 id="ways-title" data-no-split className="sr-only">
+        {HEADING.title}
+      </h2>
+      {/* on phones the title sits above the rows */}
+      <div aria-hidden className="py-8 sm:hidden">
+        <SectionHeading {...HEADING} as="p" />
+      </div>
+      <ColumnGallery items={WAYS} heading={HEADING} />
+    </section>
   );
 }

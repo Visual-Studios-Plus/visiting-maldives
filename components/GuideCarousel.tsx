@@ -5,6 +5,7 @@ import { gsap, useGSAP, reduced, splitReveal } from "@/lib/gsap";
 import type { GuideSummary } from "@/lib/data";
 import CurvedCarousel from "./CurvedCarousel";
 import JournalCover from "./JournalCover";
+import SectionHeading from "./SectionHeading";
 
 /*
  * "Start with our most-read guides": a centred heading over the guides, as journal covers on a curved row
@@ -25,15 +26,7 @@ export default function GuideCarousel({ guides }: { guides: GuideSummary[] }) {
 
   return (
     <section ref={wrap} className="overflow-x-clip py-6">
-      <div className="container-vm flex flex-col items-center text-center">
-        <p data-land className="text-[16px] font-semibold text-red">
-          Travel guides
-        </p>
-        <h2 className="mt-2 max-w-2xl text-[32px] leading-[1.08] font-semibold tracking-[-0.03em] text-balance sm:text-[44px]">Start with our most-read guides</h2>
-        <p data-land className="mt-2 text-[15px] text-driftwood">
-          Reefs, islands and heritage, written up with checked facts.
-        </p>
-      </div>
+      <SectionHeading eyebrow="Travel guides" title="Start with our most-read guides" text="Reefs, islands and heritage, written up with checked facts." />
 
       <CurvedCarousel
         items={guides}

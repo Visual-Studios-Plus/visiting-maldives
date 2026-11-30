@@ -92,8 +92,6 @@ export default function CurvedCarousel<T>({
     let hover = false;
     let focus = false;
     let dragging = false;
-    let covered = false;
-    let sinceLook = 0;
 
     const draw = () =>
       cards.forEach((c, i) => {
@@ -104,15 +102,7 @@ export default function CurvedCarousel<T>({
 
     // every frame while the row is on screen
     const tick = (_time: number, dt: number) => {
-      // another section may have risen over the row while it still counts as on screen
-      sinceLook += dt;
-      if (sinceLook > 400) {
-        sinceLook = 0;
-        const box = el.getBoundingClientRect();
-        const seen = document.elementFromPoint(box.left + box.width / 2, Math.max(box.top, 0) + Math.min(box.height, window.innerHeight) * 0.35);
-        covered = !!seen && !el.contains(seen);
-      }
-      if (dragging || moving || covered) return;
+      if (dragging || moving) return;
       const goal = still || hover || focus ? 0 : GLIDE;
       speed += (goal - speed) * (1 - Math.exp(-dt / (EASE / 3)));
       if (Math.abs(speed) < 0.001) return;

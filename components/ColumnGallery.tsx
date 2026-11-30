@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { X } from "lucide-react";
 import { gsap, useGSAP, reduced } from "@/lib/gsap";
 import { photo, isCommons } from "@/lib/data";
+import SectionHeading, { type Heading } from "./SectionHeading";
 
 /*
  * A page split into columns, one per item (rows on phones).
@@ -15,6 +16,7 @@ import { photo, isCommons } from "@/lib/data";
  * - Clicking opens the strip across the whole section, with the title, a line of copy, a round
  *   detail photo and a link. Close with the button or Esc.
  * - Without a mouse the strips are already raised, and a tap opens one.
+ * - Reached by scrolling, the heading rises line by line, then each column's text, left to right.
  * - On phones the rows wipe in from the left one by one as you scroll to them.
  * - Left alone with a mouse, the columns take turns: each raises its photo for a few seconds while
  *   the section is on screen. Pointing at a column takes over at once.
@@ -39,35 +41,31 @@ const PHONE = "(max-width: 599px)";
 const MOUSE = "(hover: hover) and (pointer: fine)";
 /** Left alone: ms each column stays up, before the first one, and after the pointer leaves. */
 const TURN = 5000;
-const START = 800;
+const START = 1800;
 const RESUME = 2000;
 
-/** The headings and hairlines, drawn once in ink on white and again in white on every photo. */
-function Face({ items, title, accent, onPhoto }: { items: GalleryColumn[]; title: string; accent: string; onPhoto?: boolean }) {
+/** The headings, drawn once in ink on white and again in white on every photo. */
+function Face({ items, heading, onPhoto }: { items: GalleryColumn[]; heading: Heading; onPhoto?: boolean }) {
   return (
     <div data-face aria-hidden className={`pointer-events-none absolute inset-0 ${onPhoto ? "text-white" : "text-ink"}`}>
       <div className="grid h-full grid-rows-4 sm:grid-cols-4 sm:grid-rows-1">
-        {items.map((it, i) => (
-          <div key={it.title} className={`flex flex-col justify-end p-5 lg:p-8 ${i ? "border-t sm:border-t-0 sm:border-l" : ""} ${onPhoto ? "border-white/25" : "border-line"}`}>
-            <p className="text-[22px] leading-tight font-semibold tracking-[-0.02em] lg:text-[28px]">{it.title}</p>
-            <p className={`mt-1 font-mono text-[12px] tracking-wide uppercase ${onPhoto ? "text-white/80" : "text-driftwood"}`}>{it.hint}</p>
+        {items.map((it) => (
+          <div key={it.title} className="flex flex-col justify-end p-5 lg:p-8">
+            <div data-col>
+              <p className="text-[22px] leading-tight font-semibold tracking-[-0.02em] lg:text-[28px]">{it.title}</p>
+              <p className={`mt-1 font-mono text-[12px] tracking-wide uppercase ${onPhoto ? "text-white/80" : "text-driftwood"}`}>{it.hint}</p>
+            </div>
           </div>
         ))}
       </div>
-      <p className="absolute top-8 left-8 hidden text-[48px] leading-[1.02] font-semibold tracking-[-0.035em] sm:block lg:text-[68px]">
-        {[title, accent].map((line, i) => (
-          <span key={line} className="block overflow-hidden pb-[0.08em]">
-            <span data-rise className={`block ${i ? (onPhoto ? "text-white/70" : "text-driftwood") : ""}`}>
-              {line}
-            </span>
-          </span>
-        ))}
-      </p>
+      <div className="absolute inset-x-0 top-8 hidden sm:block lg:top-12">
+        <SectionHeading {...heading} as="p" onPhoto={onPhoto} />
+      </div>
     </div>
   );
 }
 
-export default function ColumnGallery({ items, title, accent }: { items: GalleryColumn[]; title: string; accent: string }) {
+export default function ColumnGallery({ items, heading }: { items: GalleryColumn[]; heading: Heading }) {
   const ref = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<number | null>(null);
   const api = useRef({
@@ -188,6 +186,25 @@ export default function ColumnGallery({ items, title, accent }: { items: Gallery
         });
       };
 
+      // reached by scrolling: the heading rises, then each column's text in turn. Every copy of
+      // the words (on white and on the photos) moves together, so they stay on top of each other
+      let enter: IntersectionObserver | undefined;
+      if (!reduced() && !phone.matches) {
+        const intro = gsap
+          .timeline({ paused: true, defaults: { ease: "expo.out" } })
+          .from(root.querySelectorAll("[data-head] > *"), { y: 40, autoAlpha: 0, duration: 1.1, stagger: (i: number) => (i % 3) * 0.12 }, 0)
+          .from(root.querySelectorAll("[data-col]"), { y: 56, autoAlpha: 0, duration: 1, stagger: (i: number) => 0.4 + (i % n) * 0.14 }, 0);
+        enter = new IntersectionObserver(
+          ([e]) => {
+            if (!e.isIntersecting) return;
+            intro.play();
+            enter?.disconnect();
+          },
+          { threshold: 0.35 },
+        );
+        enter.observe(root);
+      }
+
       const arrive = new IntersectionObserver(
         (entries) =>
           entries
@@ -230,6 +247,7 @@ export default function ColumnGallery({ items, title, accent }: { items: Gallery
       mouse.addEventListener("change", relayout);
       return () => {
         arrive.disconnect();
+        enter?.disconnect();
         watch.disconnect();
         window.clearTimeout(timer);
         phone.removeEventListener("change", relayout);
@@ -269,7 +287,7 @@ export default function ColumnGallery({ items, title, accent }: { items: Gallery
       }}
       className="relative isolate h-[calc(100svh/var(--z)_-_68px)] min-h-[560px] overflow-hidden bg-white"
     >
-      <Face items={items} title={title} accent={accent} />
+      <Face items={items} heading={heading} />
 
       {items.map((it, i) => {
         const on = open === i;
@@ -284,7 +302,7 @@ export default function ColumnGallery({ items, title, accent }: { items: Gallery
             <Image src={photo(it.image, 2000)} unoptimized={isCommons(it.image)} alt="" fill sizes="100vw" className="object-cover" />
             <div className="absolute inset-0 bg-gradient-to-t from-ink/80 via-ink/15 to-ink/35" />
             <div className={`transition-opacity duration-300 ${on ? "opacity-0" : ""}`}>
-              <Face items={items} title={title} accent={accent} onPhoto />
+              <Face items={items} heading={heading} onPhoto />
             </div>
 
             <div
