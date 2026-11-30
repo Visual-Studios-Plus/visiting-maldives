@@ -4,10 +4,10 @@ import { useRef } from "react";
 import { gsap, useGSAP, reduced, splitReveal } from "@/lib/gsap";
 import type { GuideSummary } from "@/lib/data";
 import CurvedCarousel from "./CurvedCarousel";
-import GuideCard from "./GuideCard";
+import JournalCover from "./JournalCover";
 
 /*
- * "Start with our most-read guides": a centred heading over the guide cards on a curved row
+ * "Start with our most-read guides": a centred heading over the guides, as journal covers on a curved row
  * (CurvedCarousel), with "See all guides" between its arrows. The title lines rise in as it
  * scrolls into view.
  */
@@ -35,7 +35,17 @@ export default function GuideCarousel({ guides }: { guides: GuideSummary[] }) {
         </p>
       </div>
 
-      <CurvedCarousel items={guides} itemKey={(g) => g.slug} label="Most-read guides" render={(g, copy) => <GuideCard guide={g} tall compact copy={copy} sizes="(min-width:600px) 360px, 70vw" />}>
+      <CurvedCarousel
+        items={guides}
+        itemKey={(g) => g.slug}
+        label="Most-read guides"
+        render={(g, copy) => {
+          const i = guides.indexOf(g);
+          // the next guides' pictures fill out the stamp collage
+          const stamps = [1, 2, 3, 4].map((k) => guides[(i + k) % guides.length].image);
+          return <JournalCover guide={g} stamps={stamps} volume={i + 1} copy={copy} />;
+        }}
+      >
         <Link
           href="/things-to-do"
           className="inline-flex h-11 items-center gap-2 rounded-control border border-line px-4 text-[15px] font-medium whitespace-nowrap transition-colors hover:border-red hover:bg-red hover:text-white"

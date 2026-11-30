@@ -1,7 +1,7 @@
 "use client";
-import Image from "next/image";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { P, photo } from "@/lib/data";
+import { P } from "@/lib/data";
+import Stamp from "./Stamp";
 
 /*
  * A row of pictures as postage stamps (perforated cream paper), leaning every which way and cut off
@@ -22,14 +22,6 @@ const SHOTS: { src: string; alt: string; shape: string; l: number; w: number; si
   { src: P.sandbankSunset, alt: "A sandbank at sunset", shape: "aspect-[4/3]", l: 47, w: 18, sink: 3.5, r: -5 },
   { src: P.diver, alt: "A diver beside a school of fish", shape: "aspect-[9/16]", l: 63.5, w: 17.5, sink: 3, r: 0, phone: { l: 50, w: 30, sink: 4 } },
   { src: P.maleAerial, alt: "Malé from the air", shape: "aspect-[4/5]", l: 79.5, w: 18, sink: 3, r: 11, phone: { l: 76, w: 30, sink: 7 } },
-];
-
-const DOT = "[background-image:radial-gradient(circle,#fff_0_4px,transparent_4.6px)] [background-repeat:round]";
-const EDGES = [
-  `-top-[5px] inset-x-0 h-[10px] [background-size:14px_10px] ${DOT}`,
-  `-bottom-[5px] inset-x-0 h-[10px] [background-size:14px_10px] ${DOT}`,
-  `-left-[5px] inset-y-0 w-[10px] [background-size:10px_14px] ${DOT}`,
-  `-right-[5px] inset-y-0 w-[10px] [background-size:10px_14px] ${DOT}`,
 ];
 
 export default function PolaroidStrip() {
@@ -63,14 +55,8 @@ export default function PolaroidStrip() {
               } as CSSProperties
             }
           >
-            <div style={{ rotate: `${s.r}deg` }} className="relative bg-[#efe6d2] p-[7%] transition-[translate] duration-300 hover:-translate-y-3 motion-reduce:hover:translate-y-0">
-              <div className={`relative overflow-hidden bg-ink ${s.shape}`}>
-                <Image src={photo(s.src, 700)} alt={s.alt} fill sizes="(min-width:600px) 18vw, 36vw" className="object-cover" />
-              </div>
-              {/* perforations: bites in the page's white along all four edges, spaced to fit each side */}
-              {EDGES.map((edge) => (
-                <span key={edge} aria-hidden className={`pointer-events-none absolute ${edge}`} />
-              ))}
+            <div style={{ rotate: `${s.r}deg` }} className="transition-[translate] duration-300 hover:-translate-y-3 motion-reduce:hover:translate-y-0">
+              <Stamp src={s.src} alt={s.alt} shape={s.shape} sizes="(min-width:600px) 18vw, 36vw" />
             </div>
           </div>
         ))}
