@@ -351,6 +351,14 @@ a:hover [data-arrow],
   translate: 4px 0;
 }
 
+/* ExploreStack columns: photos sit in black and white, colour returns when a column is pointed at */
+.column-photo {
+  transition: filter 700ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.photo-bw {
+  filter: grayscale(100%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   a.rounded-control:active,
   button.rounded-control:active,

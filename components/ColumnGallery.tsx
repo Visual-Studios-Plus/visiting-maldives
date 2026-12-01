@@ -44,8 +44,8 @@ const TURN = 5000;
 const START = 1800;
 const RESUME = 2000;
 
-/** The headings, drawn once in ink on white and again in white on every photo. */
-function Face({ items, heading, onPhoto }: { items: GalleryColumn[]; heading: Heading; onPhoto?: boolean }) {
+/** The per-column captions, drawn once in ink on white and again in white on every photo. */
+function Face({ items, onPhoto }: { items: GalleryColumn[]; onPhoto?: boolean }) {
   return (
     <div data-face aria-hidden className={`pointer-events-none absolute inset-0 ${onPhoto ? "text-white" : "text-ink"}`}>
       <div className="grid h-full grid-rows-4 sm:grid-cols-4 sm:grid-rows-1">
@@ -58,9 +58,6 @@ function Face({ items, heading, onPhoto }: { items: GalleryColumn[]; heading: He
           </div>
         ))}
       </div>
-      <div className="absolute inset-x-0 top-8 hidden sm:block lg:top-12">
-        <SectionHeading {...heading} as="p" onPhoto={onPhoto} />
-      </div>
     </div>
   );
 }
@@ -68,6 +65,7 @@ function Face({ items, heading, onPhoto }: { items: GalleryColumn[]; heading: He
 export default function ColumnGallery({ items, heading }: { items: GalleryColumn[]; heading: Heading }) {
   const ref = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<number | null>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
   const api = useRef({
     point: (_i: number, _on: boolean, _fromLeft: boolean) => {},
     open: (_i: number) => {},
@@ -87,16 +85,15 @@ export default function ColumnGallery({ items, heading }: { items: GalleryColumn
       const closing = new Set<number>();
       const wanted = layers.map(() => false);
 
-      // phone rows still waiting to be scrolled to
-      const waiting = new Set<number>(phone.matches && !reduced() ? layers.map((_, i) => i) : []);
+      // phone rows no longer hide until scrolled: every photo is on show from the start
+      const waiting = new Set<number>();
 
-      /** Where a photo sits when closed: its column (or row), raised or tucked under the edge. */
-      const closed = (i: number, raised: boolean): Cut => {
-        if (phone.matches) return { l: 0, r: waiting.has(i) ? 0 : 100, tl: i * share, tr: i * share, b: (i + 1) * share };
-        const top = raised || !mouse.matches ? 0 : 100;
-        return { l: i * share, r: (i + 1) * share, tl: top, tr: top, b: 100 };
+      /** Each photo fills its column (or row) from the start, so every picture is always on show. */
+      const closed = (i: number): Cut => {
+        if (phone.matches) return { l: 0, r: 100, tl: i * share, tr: i * share, b: (i + 1) * share };
+        return { l: i * share, r: (i + 1) * share, tl: 0, tr: 0, b: 100 };
       };
-      const cuts = layers.map((_, i) => closed(i, false));
+      const cuts = layers.map((_, i) => closed(i));
       const draw = (i: number) => {
         const c = cuts[i];
         layers[i].style.clipPath = `polygon(${c.l}% ${c.tl}%, ${c.r}% ${c.tr}%, ${c.r}% ${c.b}%, ${c.l}% ${c.b}%)`;
@@ -108,7 +105,7 @@ export default function ColumnGallery({ items, heading }: { items: GalleryColumn
 
       /** Raises or lowers a column's strip: one corner a moment before the other, so the edge leans. */
       const raise = (i: number, on: boolean, fromLeft: boolean, duration = 0.6, ease = "expo.out") => {
-        const to = closed(i, on);
+        const to = closed(i);
         const lag = reduced() ? 0 : 0.09;
         const first = fromLeft === on;
         const vars = { duration: reduced() ? 0 : duration, ease, onUpdate: () => draw(i) };
@@ -169,12 +166,12 @@ export default function ColumnGallery({ items, heading }: { items: GalleryColumn
           if (j === i) return;
           wanted[j] = false;
           gsap.killTweensOf(cuts[j]);
-          Object.assign(cuts[j], closed(j, false));
+          Object.assign(cuts[j], closed(j));
           draw(j);
         });
         wanted[i] = false;
         gsap.killTweensOf(cuts[i]);
-        move(i, closed(i, false), {
+        move(i, closed(i), {
           duration: reduced() ? 0 : 0.7,
           ease: "expo.inOut",
           onComplete: () => {
@@ -239,7 +236,7 @@ export default function ColumnGallery({ items, heading }: { items: GalleryColumn
         layers.forEach((_, i) => {
           if (i === opened) return;
           gsap.killTweensOf(cuts[i]);
-          Object.assign(cuts[i], closed(i, false));
+          Object.assign(cuts[i], closed(i));
           draw(i);
         });
       };
@@ -262,6 +259,7 @@ export default function ColumnGallery({ items, heading }: { items: GalleryColumn
     if (e.pointerType === "touch") return;
     const box = e.currentTarget.getBoundingClientRect();
     api.current.point(i, on, e.clientX < box.left + box.width / 2);
+    setHovered(on ? i : null);
   };
 
   const show = (i: number) => {
@@ -285,11 +283,17 @@ export default function ColumnGallery({ items, heading }: { items: GalleryColumn
       onKeyDown={(e) => {
         if (e.key === "Escape") hide();
       }}
-      className="relative isolate h-[calc(100svh/var(--z)_-_68px)] min-h-[560px] overflow-hidden bg-white"
+      className="relative isolate flex h-[calc(100svh/var(--z)_-_68px)] min-h-[560px] flex-col overflow-hidden bg-white"
     >
-      <Face items={items} heading={heading} />
+      {/* the title and description sit in their own band, above the columns */}
+      <div className="shrink-0 pt-8 pb-6 sm:pt-10 sm:pb-8">
+        <SectionHeading {...heading} as="p" />
+      </div>
 
-      {items.map((it, i) => {
+      <div className="relative min-h-0 flex-1">
+        <Face items={items} />
+
+        {items.map((it, i) => {
         const on = open === i;
         return (
           <div
@@ -299,10 +303,17 @@ export default function ColumnGallery({ items, heading }: { items: GalleryColumn
             className={`absolute inset-0 bg-ink text-white [clip-path:inset(100%_0_0_0)] ${on ? "" : "pointer-events-none"}`}
             style={{ zIndex: i + 1 }}
           >
-            <Image src={photo(it.image, 2000)} unoptimized={isCommons(it.image)} alt="" fill sizes="100vw" className="object-cover" />
+            <Image
+              src={photo(it.image, 2000)}
+              unoptimized={isCommons(it.image)}
+              alt=""
+              fill
+              sizes="100vw"
+              className={`object-cover column-photo ${open === i || hovered === i ? "" : "photo-bw"}`}
+            />
             <div className="absolute inset-0 bg-gradient-to-t from-ink/80 via-ink/15 to-ink/35" />
             <div className={`transition-opacity duration-300 ${on ? "opacity-0" : ""}`}>
-              <Face items={items} heading={heading} onPhoto />
+              <Face items={items} onPhoto />
             </div>
 
             <div
@@ -359,6 +370,7 @@ export default function ColumnGallery({ items, heading }: { items: GalleryColumn
             className="cursor-pointer focus-visible:outline-4 focus-visible:-outline-offset-4 focus-visible:outline-red"
           />
         ))}
+        </div>
       </div>
     </div>
   );

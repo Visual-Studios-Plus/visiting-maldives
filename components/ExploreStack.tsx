@@ -1,5 +1,4 @@
 import ColumnGallery, { type GalleryColumn } from "@/components/ColumnGallery";
-import SectionHeading from "@/components/SectionHeading";
 import { P } from "@/lib/data";
 
 /*
@@ -60,10 +59,6 @@ export default function ExploreStack() {
       <h2 id="ways-title" data-no-split className="sr-only">
         {HEADING.title}
       </h2>
-      {/* on phones the title sits above the rows */}
-      <div aria-hidden className="py-8 sm:hidden">
-        <SectionHeading {...HEADING} as="p" />
-      </div>
       <ColumnGallery items={WAYS} heading={HEADING} />
     </section>
   );
